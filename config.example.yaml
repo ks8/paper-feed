@@ -1,0 +1,76 @@
+# config.example.yaml — copy to config.yaml and edit
+#
+# This file documents all available settings.
+# config.yaml is gitignored so your API keys stay private.
+
+schedule:
+  # When to run the daily fetch (24-hour clock, local time)
+  fetch_hour: 8
+  fetch_minute: 0
+
+sources:
+  arxiv:
+    enabled: true
+    # arXiv category codes — add/remove as needed
+    # Full list: https://arxiv.org/category_taxonomy
+    categories:
+      - cs.CV          # Computer Vision
+      - cs.LG          # Machine Learning
+      - cs.AI          # Artificial Intelligence
+      - q-bio.QM       # Quantitative Methods (bio)
+      - q-bio.BM       # Biomolecules
+      - cond-mat.mtrl-sci  # Materials Science
+    # MANDATORY: 3s delay between category requests per arXiv ToS
+    delay_between_requests_seconds: 3
+  huggingface:
+    enabled: true
+  paperswithcode:
+    enabled: true
+    max_pages: 2   # each page = 20 papers
+
+enrichment:
+  # Set claude_enabled: true and provide an API key to get
+  # "why this is relevant to you" summaries for the top N papers.
+  claude_enabled: false
+  claude_api_key: ""    # or export RSS_CLAUDE_API_KEY=sk-ant-...
+  claude_model: "claude-sonnet-4-5-20250929"
+  enrich_top_n: 5       # only enrich top N papers per fetch
+
+scoring:
+  # Which embedding backend to use:
+  #   "local"   — sentence-transformers, runs on your machine, free
+  #   "voyage"  — Voyage AI API, better quality, ~$0.06/1M tokens
+  embedder: "local"
+
+  # Local model options:
+  #   "all-MiniLM-L6-v2"       — ~80MB, fast, decent quality (default)
+  #   "BAAI/bge-large-en-v1.5" — ~1.3GB, significantly better quality
+  local_model: "all-MiniLM-L6-v2"
+
+  # Voyage AI settings (only used when embedder: "voyage")
+  # voyage_api_key: ""   # or export RSS_VOYAGE_API_KEY=pa-...
+  # voyage_model: "voyage-3"
+
+  # Cross-encoder reranking: slower but more accurate.
+  # Re-scores the top reranker_top_k papers using a cross-encoder model.
+  reranker_enabled: false
+  reranker_top_k: 50
+
+profile:
+  # Write freely about what you care about. The system splits this into
+  # paragraphs, embeds each separately, and averages for better coverage.
+  interests: |
+    Describe your research interests here. Be specific — mention
+    subfields, techniques, and applications you care about.
+    Write multiple paragraphs for different topic areas.
+
+  # Papers you know are relevant to you — used to anchor the embedding.
+  # Include 5–15 real paper titles.
+  liked_examples:
+    - "Example paper title 1"
+    - "Example paper title 2"
+
+ui:
+  # Papers with score below this are hidden by default (user can lower it)
+  default_min_score: 0.25
+  papers_per_page: 50

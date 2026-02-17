@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Research Feed</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1>Research Feed</h1>
+      <div class="header-actions">
+        <span id="status-badge" class="badge badge-idle">Idle</span>
+        <button id="btn-fetch" class="btn btn-primary">Fetch Now</button>
+        <button id="btn-refresh" class="btn btn-secondary">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Sidebar filters -->
+    <aside id="sidebar">
+      <h2>Filters</h2>
+
+      <div class="filter-group">
+        <label>Min Score</label>
+        <input type="range" id="filter-score" min="0" max="1" step="0.05" value="0.25">
+        <span id="score-display">0.25</span>
+      </div>
+
+      <div class="filter-group">
+        <label>Source</label>
+        <select id="filter-source">
+          <option value="">All sources</option>
+          <option value="arxiv">arXiv</option>
+          <option value="huggingface">HuggingFace</option>
+          <option value="paperswithcode">Papers With Code</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Status</label>
+        <select id="filter-read">
+          <option value="">All papers</option>
+          <option value="false">Unread</option>
+          <option value="true">Read</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Starred</label>
+        <select id="filter-starred">
+          <option value="">All</option>
+          <option value="true">Starred only</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Date from</label>
+        <input type="date" id="filter-date-from">
+      </div>
+
+      <div class="filter-group">
+        <label>Date to</label>
+        <input type="date" id="filter-date-to">
+      </div>
+
+      <div class="filter-group">
+        <label>Search</label>
+        <input type="text" id="filter-q" placeholder="title or abstract...">
+      </div>
+
+      <button id="btn-reset-filters" class="btn btn-secondary full-width">Reset Filters</button>
+
+      <div id="sidebar-status">
+        <h2>Status</h2>
+        <div id="status-info" class="status-info"></div>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main>
+      <div class="papers-header">
+        <span id="papers-count">Loading...</span>
+        <div class="pagination-controls">
+          <button id="btn-prev" class="btn btn-sm" disabled>&larr; Prev</button>
+          <span id="page-indicator">1 / 1</span>
+          <button id="btn-next" class="btn btn-sm" disabled>Next &rarr;</button>
+        </div>
+      </div>
+
+      <div id="papers-list"></div>
+
+      <div class="pagination-controls bottom">
+        <button id="btn-prev2" class="btn btn-sm" disabled>&larr; Prev</button>
+        <span id="page-indicator2">1 / 1</span>
+        <button id="btn-next2" class="btn btn-sm" disabled>Next &rarr;</button>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
