@@ -15,6 +15,7 @@ from .fetchers.paperswithcode import PapersWithCodeFetcher
 from .models import FetchLog, Paper
 from .scoring.factory import get_embedder
 from .scoring.scorer import score_papers
+from .sources.google_sheet import fetch_liked_papers, load_cached_liked_papers
 
 if TYPE_CHECKING:
     pass
@@ -82,6 +83,12 @@ def rescore_all_papers(config: AppConfig, db: Session) -> int:
 
     paragraphs = [p.strip() for p in config.profile.interests.split("\n\n") if p.strip()]
     examples = config.profile.liked_examples or []
+
+    # Merge cached Google Sheet liked papers into examples (sync — no network call)
+    sheet_papers = load_cached_liked_papers(config)
+    if sheet_papers:
+        examples = examples + [f"{p['title']}. {p['abstract']}" for p in sheet_papers]
+
     profile_emb = embedder.build_profile_embedding(paragraphs, examples)
 
     papers = db.query(Paper).all()
@@ -92,9 +99,46 @@ def rescore_all_papers(config: AppConfig, db: Session) -> int:
     paper_embs = embedder.embed(texts)
     scores = score_papers(paper_embs, profile_emb)
 
-    for paper, score in zip(papers, scores):
+    # Build topic embeddings for re-scoring
+    topic_embeddings = {}
+    if config.topics:
+        for topic in config.topics:
+            t_paragraphs = [p.strip() for p in topic.interests.split("\n\n") if p.strip()]
+            t_examples = topic.liked_examples or []
+            topic_embeddings[topic.id] = embedder.build_profile_embedding(t_paragraphs, t_examples)
+
+    boosted_authors_lower = [a.lower() for a in config.boosting.authors]
+
+    for i, (paper, score) in enumerate(zip(papers, scores)):
         paper.score = float(score)
+        paper.raw_score = None
+        paper.is_boosted = 0
         paper.score_version = 1
+
+        # Topic scores
+        if topic_embeddings:
+            scores_dict = {}
+            for tid, t_emb in topic_embeddings.items():
+                scores_dict[tid] = float(float(paper_embs[i:i+1] @ t_emb))
+            paper.topic_scores = json.dumps(scores_dict)
+            paper.primary_topic = max(scores_dict, key=scores_dict.get)
+        else:
+            paper.topic_scores = None
+            paper.primary_topic = None
+
+        # Author boosting
+        if boosted_authors_lower:
+            paper_authors = json.loads(paper.authors or "[]")
+            match = any(
+                ba in author.lower()
+                for author in paper_authors
+                for ba in boosted_authors_lower
+            )
+            if match:
+                paper.raw_score = paper.score
+                paper.score = min(float(paper.score or 0) * config.boosting.boost_factor, 1.0)
+                paper.is_boosted = 1
+
     db.commit()
     logger.info("Re-scored %d papers.", len(papers))
     return len(papers)
@@ -144,6 +188,13 @@ async def run_daily_fetch(config: AppConfig, db: Session) -> FetchLog:
         embedder = get_embedder(config)
         paragraphs = [p.strip() for p in config.profile.interests.split("\n\n") if p.strip()]
         examples = config.profile.liked_examples or []
+
+        # Merge Google Sheet liked papers into examples
+        if config.sources.google_sheet.enabled:
+            sheet_papers = await fetch_liked_papers(config)
+            if sheet_papers:
+                examples = examples + [f"{p['title']}. {p['abstract']}" for p in sheet_papers]
+
         profile_emb = embedder.build_profile_embedding(paragraphs, examples)
 
         texts = [f"{p.title}. {p.abstract or ''}" for p in new_papers]
@@ -154,6 +205,36 @@ async def run_daily_fetch(config: AppConfig, db: Session) -> FetchLog:
             paper.score = float(score)
 
         log.papers_scored = len(new_papers)
+
+        # --- Topic scoring ---
+        if config.topics:
+            topic_embeddings = {}
+            for topic in config.topics:
+                t_paragraphs = [p.strip() for p in topic.interests.split("\n\n") if p.strip()]
+                t_examples = topic.liked_examples or []
+                topic_embeddings[topic.id] = embedder.build_profile_embedding(t_paragraphs, t_examples)
+
+            for i, paper in enumerate(new_papers):
+                scores_dict = {}
+                for tid, t_emb in topic_embeddings.items():
+                    scores_dict[tid] = float(float(paper_embs[i:i+1] @ t_emb))
+                paper.topic_scores = json.dumps(scores_dict)
+                paper.primary_topic = max(scores_dict, key=scores_dict.get) if scores_dict else None
+
+        # --- Author boosting ---
+        boosted_authors_lower = [a.lower() for a in config.boosting.authors]
+        if boosted_authors_lower:
+            for paper in new_papers:
+                paper_authors = json.loads(paper.authors or "[]")
+                match = any(
+                    ba in author.lower()
+                    for author in paper_authors
+                    for ba in boosted_authors_lower
+                )
+                if match:
+                    paper.raw_score = paper.score
+                    paper.score = min(float(paper.score or 0) * config.boosting.boost_factor, 1.0)
+                    paper.is_boosted = 1
 
         # --- Optional cross-encoder reranking ---
         if config.scoring.reranker_enabled:

@@ -28,6 +28,17 @@ sources:
     enabled: true
     max_pages: 2   # each page = 20 papers
 
+  # ── Google Sheet (optional) ───────────────────────────────────────────────
+  # Fetch arXiv paper links from a public Google Sheet to use as liked-paper
+  # anchors. The sheet must be publicly accessible (Share → Anyone with link).
+  # WHY HTML EXPORT: CSV export only includes display text ("Link"), not the
+  # underlying URLs. HTML export includes <a href="..."> tags with real URLs.
+  google_sheet:
+    enabled: false
+    sheet_id: ""          # from the Google Sheets URL: /spreadsheets/d/{sheet_id}/
+    link_column: "Public Link"   # column header containing arXiv URLs
+    cache_file: "data/liked_papers_cache.json"  # avoids re-fetching abstracts
+
 enrichment:
   # Set claude_enabled: true and provide an API key to get
   # "why this is relevant to you" summaries for the top N papers.
@@ -45,6 +56,10 @@ scoring:
   # Local model options:
   #   "all-MiniLM-L6-v2"       — ~80MB, fast, decent quality (default)
   #   "BAAI/bge-large-en-v1.5" — ~1.3GB, significantly better quality
+  #
+  # To upgrade: change local_model below and restart. The profile hash
+  # changes automatically, triggering re-scoring of all existing papers.
+  # Model downloads to ~/.cache/huggingface/ on first use (~10 min).
   local_model: "all-MiniLM-L6-v2"
 
   # Voyage AI settings (only used when embedder: "voyage")
@@ -74,3 +89,40 @@ ui:
   # Papers with score below this are hidden by default (user can lower it)
   default_min_score: 0.25
   papers_per_page: 50
+
+# ── Topics ────────────────────────────────────────────────────────────────────
+# Each topic gets its own tab in the UI and its own relevance scores.
+# Papers are assigned a primary_topic (highest scoring) and sorted by that
+# topic's score when the tab is selected.
+# topics:
+#   - id: "cv"
+#     name: "VLMs / World Models / RL"
+#     interests: |
+#       Vision-language models (VLMs), world models that learn predictive
+#       representations of environments, reinforcement learning for visual
+#       tasks and embodied agents.
+#     liked_examples:
+#       - "DreamerV3: Mastering diverse domains through world models"
+#       - "CLIP: Learning transferable visual models from natural language"
+#
+#   - id: "drug"
+#     name: "AI for Drug Discovery"
+#     interests: |
+#       AI for drug discovery: small molecule design, generative models for
+#       molecular structures, protein structure prediction, molecular docking.
+#     liked_examples:
+#       - "AlphaFold: Highly accurate protein structure prediction"
+#
+#   - id: "materials"
+#     name: "AI for Materials"
+#     interests: |
+#       AI for materials science: crystal structure prediction, materials
+#       property prediction, generative models for new materials.
+
+# ── Boosting ──────────────────────────────────────────────────────────────────
+# Multiply the score of papers by trusted authors. Case-insensitive substring
+# match against author names. Boosted papers show a ⭐ badge in the UI.
+# boosting:
+#   boost_factor: 1.25
+#   authors:
+#     - "Yann LeCun"

@@ -30,6 +30,10 @@ class Paper(Base):
     is_read = Column(Integer, nullable=False, default=0)
     is_starred = Column(Integer, nullable=False, default=0)
     read_at = Column(Text)
+    topic_scores = Column(Text)        # JSON: {"cv": 0.45, "drug": 0.12}
+    primary_topic = Column(Text)       # topic id with highest score
+    raw_score = Column(Float)          # pre-boost score (None if no boost applied)
+    is_boosted = Column(Integer, default=0)  # 1 if author boost was applied
 
 
 class FetchLog(Base):

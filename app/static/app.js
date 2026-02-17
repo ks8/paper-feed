@@ -12,6 +12,7 @@ const state = {
     date_from: '',
     date_to: '',
     q: '',
+    topic: '',
   },
   statusPollInterval: null,
 };
@@ -33,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   if (cfg.papers_per_page) state.perPage = cfg.papers_per_page;
 
+  await loadTopics();
   bindEvents();
   await loadPapers();
   await loadStatus();
@@ -79,6 +81,37 @@ function bindEvents() {
   $('btn-next2').addEventListener('click', () => { if (state.page < state.totalPages) { state.page++; loadPapers(); } });
 }
 
+/* ── Topic tabs ── */
+async function loadTopics() {
+  const topics = await fetchJSON('/api/topics').catch(() => []);
+  const tabsEl = $('topic-tabs');
+  if (!topics.length) { tabsEl.style.display = 'none'; return; }
+
+  const allBtn = document.createElement('button');
+  allBtn.className = 'tab-btn active';
+  allBtn.textContent = 'All';
+  allBtn.dataset.topic = '';
+  allBtn.addEventListener('click', () => selectTab('', allBtn));
+  tabsEl.appendChild(allBtn);
+
+  topics.forEach(t => {
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn';
+    btn.textContent = t.name;
+    btn.dataset.topic = t.id;
+    btn.addEventListener('click', () => selectTab(t.id, btn));
+    tabsEl.appendChild(btn);
+  });
+}
+
+function selectTab(topicId, activeBtn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  activeBtn.classList.add('active');
+  state.filters.topic = topicId;
+  resetPage();
+  loadPapers();
+}
+
 /* ── Load papers ── */
 let _loadTimer = null;
 function debounceLoad() {
@@ -98,6 +131,7 @@ async function loadPapers() {
   if (f.date_from)     params.set('date_from', f.date_from);
   if (f.date_to)       params.set('date_to', f.date_to);
   if (f.q)             params.set('q', f.q);
+  if (f.topic)         params.set('topic', f.topic);
 
   papersList.innerHTML = '<div class="loading">Loading...</div>';
 
@@ -150,6 +184,9 @@ function renderCard(p) {
   const sourceLabel = { arxiv: 'arXiv', huggingface: 'HuggingFace', paperswithcode: 'Papers With Code' }[p.source] || p.source;
 
   const score = p.score != null ? p.score : null;
+  const boostedBadge = p.is_boosted
+    ? `<span class="badge-boosted" title="Score boosted from ${p.raw_score != null ? p.raw_score.toFixed(3) : '?'}">⭐ Boosted</span>`
+    : '';
   const scoreBar = score != null ? `
     <div class="score-bar">
       <div class="score-bar-track"><div class="score-bar-fill" style="width:${Math.max(0,Math.min(1,score))*100}%;background:${scoreColor(score)}"></div></div>
@@ -175,6 +212,7 @@ function renderCard(p) {
 <div class="paper-card ${readCls} ${starredCls}" data-id="${p.id}">
   <div class="paper-meta">
     <span class="badge ${sourceClass}">${sourceLabel}</span>
+    ${boostedBadge}
     ${scoreBar}
     ${cats}
     <span class="tag">${dateStr}</span>
@@ -246,7 +284,7 @@ async function handleCardAction(e) {
 
 /* ── Filters reset ── */
 function resetFilters() {
-  state.filters = { min_score: 0.25, source: '', is_read: '', is_starred: '', date_from: '', date_to: '', q: '' };
+  state.filters = { min_score: 0.25, source: '', is_read: '', is_starred: '', date_from: '', date_to: '', q: '', topic: '' };
   $('filter-score').value = 0.25;
   $('score-display').textContent = '0.25';
   $('filter-source').value  = '';
@@ -255,6 +293,8 @@ function resetFilters() {
   $('filter-date-from').value = '';
   $('filter-date-to').value   = '';
   $('filter-q').value         = '';
+  // Reset topic tabs to "All"
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.topic === ''));
   resetPage(); loadPapers();
 }
 
@@ -308,8 +348,14 @@ async function loadStatus() {
 
   // Sidebar info
   const lf = s.last_fetch || {};
+  const lp = s.liked_papers || {};
+  const likedTotal = (lp.config_count || 0) + (lp.sheet_count || 0);
+  const likedDetail = lp.sheet_count
+    ? ` (${lp.config_count} config + ${lp.sheet_count} sheet)`
+    : '';
   statusInfo.innerHTML = `
     <p><strong>Total papers:</strong> ${(s.total_papers || 0).toLocaleString()}</p>
+    <p><strong>Liked anchors:</strong> ${likedTotal}${likedDetail}</p>
     <p><strong>Next fetch:</strong> ${s.next_fetch ? fmtDate(s.next_fetch) : '—'}</p>
     ${lf.started_at ? `<p><strong>Last fetch:</strong> ${fmtDate(lf.started_at)}</p>` : ''}
     ${lf.papers_found != null ? `<p><strong>Found:</strong> ${lf.papers_found} / <strong>New:</strong> ${lf.papers_new}</p>` : ''}

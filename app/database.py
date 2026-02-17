@@ -19,6 +19,23 @@ def _set_wal_mode(dbapi_connection, connection_record):
     cursor.close()
 
 
+def run_migrations(engine):
+    """Add new columns to existing tables. Errors are silently ignored (column already exists)."""
+    migrations = [
+        "ALTER TABLE papers ADD COLUMN topic_scores TEXT",
+        "ALTER TABLE papers ADD COLUMN primary_topic TEXT",
+        "ALTER TABLE papers ADD COLUMN raw_score REAL",
+        "ALTER TABLE papers ADD COLUMN is_boosted INTEGER DEFAULT 0",
+    ]
+    with engine.connect() as conn:
+        for sql in migrations:
+            try:
+                conn.execute(text(sql))
+                conn.commit()
+            except Exception:
+                pass  # column already exists — safe to ignore
+
+
 def create_db_engine(db_path: Path | None = None):
     path = db_path or DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,6 +45,7 @@ def create_db_engine(db_path: Path | None = None):
     )
     event.listen(engine, "connect", _set_wal_mode)
     Base.metadata.create_all(engine)
+    run_migrations(engine)
     return engine
 
 

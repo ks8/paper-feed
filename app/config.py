@@ -29,10 +29,18 @@ class PapersWithCodeSourceConfig(BaseModel):
     max_pages: int = 2
 
 
+class GoogleSheetConfig(BaseModel):
+    enabled: bool = False
+    sheet_id: str = ""
+    link_column: str = "Public Link"
+    cache_file: str = "data/liked_papers_cache.json"
+
+
 class SourcesConfig(BaseModel):
     arxiv: ArxivSourceConfig = ArxivSourceConfig()
     huggingface: HuggingFaceSourceConfig = HuggingFaceSourceConfig()
     paperswithcode: PapersWithCodeSourceConfig = PapersWithCodeSourceConfig()
+    google_sheet: GoogleSheetConfig = GoogleSheetConfig()
 
 
 class EnrichmentConfig(BaseModel):
@@ -61,6 +69,18 @@ class UIConfig(BaseModel):
     papers_per_page: int = 50
 
 
+class TopicConfig(BaseModel):
+    id: str
+    name: str
+    interests: str = ""
+    liked_examples: list[str] = []
+
+
+class BoostingConfig(BaseModel):
+    boost_factor: float = 1.25
+    authors: list[str] = []
+
+
 class AppConfig(BaseModel):
     schedule: ScheduleConfig = ScheduleConfig()
     sources: SourcesConfig = SourcesConfig()
@@ -68,6 +88,8 @@ class AppConfig(BaseModel):
     scoring: ScoringConfig = ScoringConfig()
     profile: ProfileConfig = ProfileConfig()
     ui: UIConfig = UIConfig()
+    topics: list[TopicConfig] = []
+    boosting: BoostingConfig = BoostingConfig()
 
 
 def load_config(path: str | Path | None = None) -> AppConfig:
@@ -96,11 +118,16 @@ def load_config(path: str | Path | None = None) -> AppConfig:
 
 def compute_profile_hash(config: AppConfig) -> str:
     """Hash of the profile + scoring config to detect when re-scoring is needed."""
+    topic_str = "|".join(
+        f"{t.id}:{t.interests}:{'|'.join(t.liked_examples)}" for t in config.topics
+    )
     key = (
         config.scoring.embedder
         + config.scoring.local_model
         + config.scoring.voyage_model
         + config.profile.interests
         + "|".join(config.profile.liked_examples)
+        + topic_str
+        + "|".join(config.boosting.authors)
     )
     return hashlib.sha256(key.encode()).hexdigest()[:16]

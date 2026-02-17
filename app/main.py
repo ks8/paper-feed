@@ -146,6 +146,10 @@ class PaperOut(BaseModel):
     relevance_summary: Optional[str]
     is_read: bool
     is_starred: bool
+    topic_scores: Optional[dict] = None
+    primary_topic: Optional[str] = None
+    is_boosted: bool = False
+    raw_score: Optional[float] = None
 
     @classmethod
     def from_orm(cls, p: Paper) -> "PaperOut":
@@ -165,6 +169,10 @@ class PaperOut(BaseModel):
             relevance_summary=p.relevance_summary,
             is_read=bool(p.is_read),
             is_starred=bool(p.is_starred),
+            topic_scores=json.loads(p.topic_scores) if p.topic_scores else None,
+            primary_topic=p.primary_topic,
+            is_boosted=bool(p.is_boosted),
+            raw_score=p.raw_score,
         )
 
 
@@ -197,10 +205,15 @@ def list_papers(
     is_read: Optional[bool] = None,
     is_starred: Optional[bool] = None,
     q: Optional[str] = None,
+    topic: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
+    import math
+
     query = db.query(Paper)
 
+    if topic:
+        query = query.filter(Paper.primary_topic == topic)
     if source:
         query = query.filter(Paper.source == source)
     if min_score is not None:
@@ -226,14 +239,17 @@ def list_papers(
         )
 
     total = query.count()
-    papers = (
-        query.order_by(Paper.score.desc().nullslast(), Paper.fetched_at.desc())
-        .offset((page - 1) * per_page)
-        .limit(per_page)
-        .all()
-    )
 
-    import math
+    if topic:
+        order = query.order_by(
+            text(f"CAST(json_extract(topic_scores, '$.{topic}') AS REAL) DESC"),
+            Paper.fetched_at.desc(),
+        )
+    else:
+        order = query.order_by(Paper.score.desc().nullslast(), Paper.fetched_at.desc())
+
+    papers = order.offset((page - 1) * per_page).limit(per_page).all()
+
     return PapersResponse(
         papers=[PaperOut.from_orm(p) for p in papers],
         total=total,
@@ -300,6 +316,8 @@ async def trigger_fetch(db: Session = Depends(get_db)):
 
 @app.get("/api/status")
 def get_status(db: Session = Depends(get_db)):
+    from .sources.google_sheet import load_cached_liked_papers
+
     last_log = (
         db.query(FetchLog)
         .filter(FetchLog.status != "running")
@@ -319,11 +337,17 @@ def get_status(db: Session = Depends(get_db)):
     if next_job and next_job.next_run_time:
         next_run = next_job.next_run_time.isoformat()
 
+    sheet_cache = load_cached_liked_papers(config)
+
     return {
         "scheduler_running": scheduler.running,
         "fetch_in_progress": _fetch_in_progress,
         "next_fetch": next_run,
         "total_papers": total_papers,
+        "liked_papers": {
+            "config_count": len(config.profile.liked_examples),
+            "sheet_count": len(sheet_cache),
+        },
         "last_fetch": {
             "started_at": last_log.started_at if last_log else None,
             "finished_at": last_log.finished_at if last_log else None,
@@ -337,6 +361,11 @@ def get_status(db: Session = Depends(get_db)):
             "started_at": running_log.started_at if running_log else None,
         } if running_log else None,
     }
+
+
+@app.get("/api/topics")
+def list_topics():
+    return [{"id": t.id, "name": t.name} for t in config.topics]
 
 
 @app.get("/api/config")
